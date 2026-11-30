@@ -431,6 +431,86 @@ class UPowerHeadset:
         pass
 
 
+# --------------------------------------------------------------------------
+# Mouses de outras marcas (HID padrao): reconhecidos, mas sem protocolo de ajustes
+# --------------------------------------------------------------------------
+LOGI_VID = 0x046D
+# Modelos conhecidos (fabricante, produto) -> nome na tela
+KNOWN_MICE = {
+    (0x1D57, 0xFA65): "Mouse sem fio LXDDZ 8K",  # receptor "LXDDZ 2.4G 8K HS Receiver" (chip Xenta)
+}
+# Colecao de aplicacao "Mouse" (Generic Desktop / Mouse / Application)
+_MOUSE_COLLECTION = b"\x05\x01\x09\x02\xa1\x01"
+
+
+def mouse_name(node):
+    vid, pid = node["vid"], node["pid"]
+    if (vid, pid) in KNOWN_MICE:
+        return KNOWN_MICE[(vid, pid)]
+    name = re.sub(r"\s+", " ", node.get("name") or "").strip()
+    if not name:
+        return f"Mouse ({vid:04x}:{pid:04x})"
+    if re.search(r"(?i)receiver|receptor|dongle|2\.4g", name):
+        return f"Mouse sem fio ({name})"
+    return name
+
+
+def hid_mice(nodes=None):
+    """Mouses USB que nao sao Logitech nem MCHOSE: um por aparelho (fabricante:produto)."""
+    nodes = hid_nodes() if nodes is None else nodes
+    found, seen = [], set()
+    for n in nodes:
+        if n["bus"] != 0x03 or n.get("virtual") or n["vid"] in (LOGI_VID,) + MCHOSE_VIDS:
+            continue
+        if _MOUSE_COLLECTION not in n["desc"] or (n["vid"], n["pid"]) in seen:
+            continue
+        seen.add((n["vid"], n["pid"]))
+        found.append(HidMouse(mouse_name(n), n["vid"], n["pid"], wireless=(n["vid"], n["pid"]) in KNOWN_MICE
+                              or bool(re.search(r"(?i)receiver|2\.4g|wireless|dongle", n["name"]))))
+    return found
+
+
+class NoBattery(HeadsetError):
+    pass
+
+
+class HidMouse:
+    """Mouse de outra marca visto pelo sistema: o LogiMouse mostra o cartao e o teste de botoes,
+    mas a bateria e os ajustes dele usam um protocolo proprio que ainda nao conhecemos."""
+    kind_name = "Mouse"
+    is_pointer = False
+    is_headset = True  # acessorio deste modulo (nao HID++)
+    protocol = None
+    ui = "generic"
+    audio = False
+    has_battery = False
+    pointer = True
+
+    def __init__(self, name, vid, pid, wireless=False):
+        self.name = name
+        self.vid = vid
+        self.pid = pid
+        self.wireless = wireless
+        self.last_battery = None
+
+    @property
+    def connection(self):
+        return "Receptor 2.4 GHz" if self.wireless else "USB"
+
+    @property
+    def detail(self):
+        return f"{self.kind_name} · {self.connection} · {self.vid:04x}:{self.pid:04x}"
+
+    def battery(self):
+        raise NoBattery("este mouse não informa a bateria ao Linux")
+
+    def read_battery(self):
+        return self.battery()
+
+    def close(self):
+        pass
+
+
 def same_device(a, b):
     """'Logitech G305' e 'G305 Lightspeed Wireless Gaming Mouse' sao o mesmo aparelho?"""
     def words(x):
@@ -442,7 +522,7 @@ def same_device(a, b):
     return small <= big
 
 
-def discover(known_names=()):
+def discover(known_names=(), mice=True):
     """Acessorios: MCHOSE pelo receptor e tudo que o sistema conhece com bateria (UPower).
 
     known_names: nomes de dispositivos ja mostrados por outro caminho (HID++), para nao repetir."""
@@ -451,6 +531,15 @@ def discover(known_names=()):
         if any(same_device(d.name, n) for n in [h.name for h in found] + list(known_names)):
             continue
         found.append(d)
+    if mice:
+        try:
+            nodes = hid_nodes()
+        except OSError:
+            nodes = []
+        for m in hid_mice(nodes):
+            # mouse que ja informa a bateria ao sistema aparece pelo UPower
+            if not any(same_device(m.name, h.name) for h in found):
+                found.append(m)
     return found, problems
 
 

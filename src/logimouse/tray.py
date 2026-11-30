@@ -365,6 +365,8 @@ class HeadsetWatcher:
             self.headsets, problems = self.discover_fn()
         except Exception as e:  # noqa: BLE001
             self.headsets, problems = [], [str(e)]
+        # mouses de outras marcas sem bateria: nada a vigiar na barra
+        self.headsets = [h for h in self.headsets if getattr(h, "has_battery", True)]
         for p in problems:
             log(p)
         self.info = {}

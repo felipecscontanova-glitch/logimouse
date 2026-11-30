@@ -236,6 +236,56 @@ class SysfsDiscoveryTests(unittest.TestCase):
         self.assertIn("instalar.sh", problems[0])
 
 
+LXDDZ_MOUSE_DESC = bytes.fromhex(
+    "05010902a1010901a1000509190129051500250175019505810275039501810105010930093116018026ff7f"
+    "75109502810609381581257f750895018106050c0a380295018106c0c0")
+LXDDZ_VENDOR_DESC = bytes.fromhex("0600ff0901a10185047508953f150026ff00090881028504093c75089"
+                                  "53f150026ff009102c0")
+
+
+def node(path, vid, pid, name, desc, bus=0x03, virtual=False):
+    return dict(path=path, bus=bus, vid=vid, pid=pid, name=name, desc=desc, virtual=virtual)
+
+
+class HidMouseTests(unittest.TestCase):
+    def test_lxddz_receiver_is_one_mouse(self):
+        nodes = [node("/dev/hidraw6", 0x1D57, 0xFA65, "LXDDZ 2.4G 8K HS Receiver", bytes.fromhex("05010906a101c0")),
+                 node("/dev/hidraw7", 0x1D57, 0xFA65, "LXDDZ 2.4G 8K HS Receiver", LXDDZ_MOUSE_DESC),
+                 node("/dev/hidraw8", 0x1D57, 0xFA65, "LXDDZ 2.4G 8K HS Receiver", LXDDZ_VENDOR_DESC)]
+        mice = HS.hid_mice(nodes)
+        self.assertEqual(len(mice), 1)
+        m = mice[0]
+        self.assertEqual((m.name, m.connection, m.ui), ("Mouse sem fio LXDDZ 8K", "Receptor 2.4 GHz", "generic"))
+        self.assertEqual(m.detail, "Mouse · Receptor 2.4 GHz · 1d57:fa65")
+        with self.assertRaises(HS.HeadsetError):
+            m.battery()
+
+    def test_skips_logitech_mchose_keyboards_and_internal(self):
+        nodes = [node("/dev/hidraw3", 0x046D, 0xC53F, "Logitech USB Receiver", LXDDZ_MOUSE_DESC),
+                 node("/dev/hidraw4", 0x3837, 0x6046, "MCHOSE", LXDDZ_MOUSE_DESC),
+                 node("/dev/hidraw0", 0x1C4F, 0x0084, "USB Keyboard", bytes.fromhex("05010906a101c0")),
+                 node("/dev/hidraw9", 0x06CB, 0x0001, "Touchpad", LXDDZ_MOUSE_DESC, bus=0x18)]
+        self.assertEqual(HS.hid_mice(nodes), [])
+
+    def test_unknown_wired_mouse_keeps_its_name(self):
+        m = HS.hid_mice([node("/dev/hidraw2", 0x1234, 0x5678, "Acme Gamer", LXDDZ_MOUSE_DESC)])[0]
+        self.assertEqual((m.name, m.connection), ("Acme Gamer", "USB"))
+
+    def test_capabilities_say_what_is_missing(self):
+        from logimouse.caps import capabilities
+        m = HS.HidMouse("Mouse sem fio LXDDZ 8K", 0x1D57, 0xFA65, True)
+        caps = {c[0]: c[1] for c in capabilities(m, {})}
+        self.assertEqual(caps["Teste de botões e rolagem"], "LogiMouse")
+        self.assertEqual(caps["Bateria"], "ainda não")
+        self.assertEqual(caps["DPI e taxa"], "ainda não")
+
+    def test_tray_ignores_mouse_without_battery(self):
+        m = HS.HidMouse("Mouse sem fio LXDDZ 8K", 0x1D57, 0xFA65, True)
+        w = HeadsetWatcher(lambda: ([m], []), lambda: [], on_change=lambda s: None)
+        w._rediscover(0)
+        self.assertEqual(w.headsets, [])
+
+
 class UPowerTests(unittest.TestCase):
     def test_bluetooth_headset_only(self):
         run = fake_upower({"/org/freedesktop/UPower/devices/headset_dev_11": UPOWER_BT,
