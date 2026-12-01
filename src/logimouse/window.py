@@ -1020,6 +1020,8 @@ class MainWindow(Adw.ApplicationWindow):
                     ("CONEXÃO", d.connection)]
         if d.ui == "generic":
             b = s.get("battery") or {}
+            if not getattr(d, "has_battery", True):
+                return [("TIPO", d.kind_name), ("CONEXÃO", d.connection), ("ESTADO", "Conectado")]
             return [("TIPO", d.kind_name), ("CONEXÃO", d.connection), ("ESTADO", b.get("status") or "—")]
         if getattr(d, "is_headset", False):
             a = AU.settings()
@@ -1055,6 +1057,8 @@ class MainWindow(Adw.ApplicationWindow):
                 secs.remove(("lights", "Luzes"))
         elif d.ui == "generic" and getattr(d, "audio", False):
             secs = [("sound", "Som"), ("mic", "Microfone"), ("info", "Geral")]
+        elif d.ui == "generic" and getattr(d, "pointer", False):
+            secs = [("info", "Geral"), ("test", "Teste")]
         elif d.ui == "generic":
             secs = [("info", "Geral")]
         elif is_h:
@@ -2233,6 +2237,9 @@ class MainWindow(Adw.ApplicationWindow):
             feats = s.get("features") or []
             body.append(lab(f"Detectado automaticamente pelo protocolo HID++ {d.protocol[0]}.{d.protocol[1]}: "
                             f"{len(feats)} funções anunciadas pelo aparelho.", "lm-small", wrap=True))
+        elif d.ui == "generic" and not getattr(d, "has_battery", True):
+            body.append(lab(f"Detectado automaticamente pela USB ({d.vid:04x}:{d.pid:04x}): o mouse funciona, "
+                            "mas o protocolo de ajustes dele ainda não é conhecido.", "lm-small", wrap=True))
         elif d.ui == "generic":
             body.append(lab("Detectado automaticamente pelo sistema (UPower): só informa a bateria.", "lm-small",
                             wrap=True))
@@ -2263,7 +2270,11 @@ class MainWindow(Adw.ApplicationWindow):
             row.append(lab(v))
             c.append(row)
         body.append(c)
-        if d.ui == "generic":
+        if d.ui == "generic" and not getattr(d, "has_battery", True):
+            body.append(card("Reconhecido, sem ajustes", "Este mouse usa um receptor de outra marca. Ele funciona "
+                             "normalmente e você pode testar os botões na aba Teste, mas a bateria, o DPI e os "
+                             "botões dele usam um protocolo próprio que o LogiMouse ainda não conhece.", "dashed"))
+        elif d.ui == "generic":
             body.append(card("Só a bateria", "Este aparelho informa a bateria ao sistema, mas os ajustes dele "
                              "(equalizador, botões, luzes) usam um protocolo próprio da marca que o LogiMouse ainda "
                              "não conhece.", "dashed"))

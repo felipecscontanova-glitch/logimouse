@@ -23,8 +23,12 @@ def capabilities(d, s):
     feats = set(s.get("features") or [])
     if d.ui == "mchose":
         out.append(("Bateria", "aparelho", "cartão e barra"))
-    elif d.ui == "generic":
+    elif d.ui == "generic" and getattr(d, "has_battery", True):
         out.append(("Bateria", "aparelho", "cartão e barra"))
+    if d.ui == "generic" and getattr(d, "pointer", False):
+        out.append(("Teste de botões e rolagem", "LogiMouse", "Teste"))
+        out += [(name, "ainda não", "") for name in ("Bateria", "DPI e taxa", "Botões e luzes")
+                if name != "Bateria" or not getattr(d, "has_battery", True)]
     for ids, name, where in FEATURE_CAPS:
         if feats & set(ids):
             out.append((name, "aparelho", where))

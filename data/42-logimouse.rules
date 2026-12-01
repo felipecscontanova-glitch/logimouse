@@ -1,5 +1,5 @@
 # LogiMouse: permite que o usuario logado converse com receptores e
-# dispositivos Logitech (HID++) e headsets MCHOSE sem precisar de sudo.
+# dispositivos Logitech (HID++), headsets MCHOSE e o receptor DELUX sem precisar de sudo.
 ACTION == "remove", GOTO="logimouse_end"
 SUBSYSTEM != "hidraw", GOTO="logimouse_end"
 
@@ -12,6 +12,10 @@ ATTRS{idVendor}=="3837", GOTO="logimouse_apply"
 ATTRS{idVendor}=="291d", GOTO="logimouse_apply"
 KERNELS=="0005:3837:*", GOTO="logimouse_apply"
 KERNELS=="0005:291D:*", GOTO="logimouse_apply"
+# MCHOSE V9 Pro ligado direto no cabo USB (chip C-Media 0d8c; so este produto)
+ATTRS{idVendor}=="0d8c", ATTRS{idProduct}=="0343", GOTO="logimouse_apply"
+# Receptor 2.4 GHz do mouse DELUX M900 Pro 8K (LXDDZ, chip Xenta)
+ATTRS{idVendor}=="1d57", ATTRS{idProduct}=="fa65", GOTO="logimouse_apply"
 GOTO="logimouse_end"
 
 LABEL="logimouse_apply"
