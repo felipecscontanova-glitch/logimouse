@@ -221,6 +221,21 @@ class SysfsDiscoveryTests(unittest.TestCase):
         self.assertEqual(h.detail, "Headset · Receptor 2.4 GHz · 291d:385d")
         self.assertEqual(h.battery()["percent"], 81)
 
+    def test_finds_v9_pro_on_usb_cable(self):
+        self.add(6, "0003:00000D8C:00000343", "C-Media Electronics Inc. MCHOSE V9 PRO HEADSET", V9PRO_DESCRIPTOR)
+        self.add(7, "0003:00000D8C:00000014", "C-Media Electronics Inc. USB Audio Device", b"")
+        nodes = HS.mchose_nodes(root=self.root)
+        self.assertEqual([n["path"] for n in nodes], ["/dev/hidraw6"])
+        real = HS.HidrawPort
+        HS.HidrawPort = lambda path: D.FakeMchose(64)
+        try:
+            found, problems = HS.discover_mchose(nodes)
+        finally:
+            HS.HidrawPort = real
+        h = found[0]
+        self.assertEqual((h.name, h.vid, h.pid), ("MCHOSE V9 PRO HEADSET", 0x0D8C, 0x0343))
+        self.assertEqual(h.detail, "Headset · Cabo USB · 0d8c:0343")
+
     def test_permission_problem_is_reported(self):
         self.add(4, "0003:00003837:00006046", "MCHOSE V9 Pro", D.MCHOSE_DESCRIPTOR)
 

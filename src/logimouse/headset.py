@@ -35,7 +35,10 @@ import time
 MCHOSE_VID = 0x3837
 # Fabricantes USB usados nos receptores MCHOSE (visto no diagnostico de um V9 Pro: 291d:385d).
 MCHOSE_VIDS = (0x3837, 0x291D)
-KNOWN_MODELS = {(0x3837, 0x6045): "MCHOSE X9", (0x291D, 0x385D): "MCHOSE V9 Pro"}
+KNOWN_MODELS = {(0x3837, 0x6045): "MCHOSE X9", (0x291D, 0x385D): "MCHOSE V9 Pro",
+                (0x0D8C, 0x0343): "MCHOSE V9 Pro"}
+# Headset ligado direto no cabo USB (chip C-Media generico, por isso so este produto).
+MCHOSE_CABLE = {(0x0D8C, 0x0343)}
 
 REPORT_ID = 0x55
 MSG_VALUE = 0x65
@@ -220,7 +223,9 @@ class MchoseHeadset:
 
     @property
     def connection(self):
-        return "Bluetooth" if self.bus == 0x05 else "Receptor 2.4 GHz"
+        if self.bus == 0x05:
+            return "Bluetooth"
+        return "Cabo USB" if (self.vid, self.pid) in MCHOSE_CABLE else "Receptor 2.4 GHz"
 
     @property
     def detail(self):
